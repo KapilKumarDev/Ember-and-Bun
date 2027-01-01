@@ -1,5 +1,7 @@
 # Ember & Bun: how the film and page are made
 
+#Test it here: https://kapilkumardev.github.io/Ember-and-Bun/
+
 One Blender scene, one choreography (`pose(f)` in `film.py`), 384 frames. Nothing is keyframed by hand: change a number in `film.py`, render again.
 
 | Clip | Frames | Driven by |
