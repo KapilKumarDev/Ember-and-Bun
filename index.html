@@ -88,13 +88,18 @@ class Film{
   constructor(k){this.k=k;this.m=META[k];this.plates={};this.busy=new Set();this.want=0;this.dir=1;this.ready=false;
     const self=this; this.bm={get size(){return self.ready?self.m.count:0},has(){return self.ready}};
     const v=this.v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; v.width=this.m.w; v.height=this.m.h;
-    v.onloadeddata=()=>{this.ready=true;dirty=true}; v.onseeked=()=>{dirty=true};
+    const c=this.c=document.createElement('canvas'); c.width=this.m.w; c.height=this.m.h; this.cg=c.getContext('2d',{alpha:false}); this.has=false; this.blocked=false;
+    v.onloadeddata=()=>{this.ready=true;this.grab();dirty=true}; v.onseeked=()=>{this.grab();dirty=true};
     v.onerror=()=>{$('#wait').textContent='Video file not found. Keep the media folder next to this page.'};
-    v.src='media/ember-and-bun-'+(k==='tall'?'portrait':'landscape')+'.mp4'; v.play().then(()=>v.pause()).catch(()=>{});
+    v.src='media/ember-and-bun-'+(k==='tall'?'portrait':'landscape')+'.mp4';
     for(const p of ['clean','cut','empty','lineup']){const im=new Image(); im.onload=()=>{this.plates[p]=im;dirty=true}; im.src='images/'+k+'-'+p+'.webp'} }
   pump(){}
-  get(i){const v=this.v; if(!this.ready)return null; const t=(Math.max(0,Math.min(this.m.count-1,i))+.5)*this.m.step/24;
-    if(!v.seeking&&Math.abs(v.currentTime-t)>.005)v.currentTime=t; return v.readyState>=2?v:null}
+  grab(){if(this.v.readyState>=2){this.cg.drawImage(this.v,0,0,this.m.w,this.m.h);this.has=true}}
+  /* the opening plays as ordinary video; scrolling then seeks. The last decoded frame is kept, so a seek never blanks the picture */
+  get(i){const v=this.v; if(!this.ready)return null;
+    if(playing&&!this.blocked){ v.playbackRate=scrollY>H*.04?4:1; if(v.paused){v.currentTime=clock/FPS; v.play().catch(e=>{if(e.name==='NotAllowedError')this.blocked=true})} this.grab() }
+    else{ if(!v.paused)v.pause(); const t=(Math.max(0,Math.min(this.m.count-1,i))+.5)*this.m.step/24; if(!v.seeking&&Math.abs(v.currentTime-t)>.005)v.currentTime=t }
+    return this.has?this.c:null}
   close(){this.v.removeAttribute('src');this.v.load()}
 }
 /* ---- fine grain keeps the dark gradients smooth */
@@ -148,7 +153,7 @@ function tick(now){
   pos=still?tgt:pos+(tgt-pos)*(1-Math.exp(-dt*9)); if(Math.abs(tgt-pos)<.02)pos=tgt;
   let fr;
   if(playing){ /* clip A runs on the clock; scrolling early hurries it along */
-    const ready=film.bm.size>=Math.min(12,film.m.count)||clock>0; const nx=clock+dt*FPS*(tgt>4?4:1), hit=film.bm.has(Math.round(nx/film.m.step))||nx>=A_END; if(ready&&!first&&(hit||tgt>4))clock=nx; if(clock>=A_END){clock=A_END;playing=false} fr=clock; pos=Math.min(pos,playing?0:pos) }
+    const ready=film.bm.size>=Math.min(12,film.m.count)||clock>0; const nx=clock+dt*FPS*(tgt>4?4:1), hit=film.bm.has(Math.round(nx/film.m.step))||nx>=A_END; if(ready&&!first&&(hit||tgt>4))clock=film.v.paused?nx:Math.max(clock,film.v.currentTime*FPS); if(clock>=A_END){clock=A_END;playing=false} fr=clock; pos=Math.min(pos,playing?0:pos) }
   else fr=frameAt(pos);
   const w=Math.round(fr/film.m.step); if(w!==film.want){film.dir=w>film.want?1:-1;film.want=w;dirty=true;film.pump()}
   if(!film.bm.size&&!film.busy.size||film.busy.size<2)film.pump();
